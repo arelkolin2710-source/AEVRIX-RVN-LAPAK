@@ -112,3 +112,6 @@ Pusat Bantuan (ikon headphone), foto postingan bebas rasio, Dashboard sidebar + 
 
 ## v19d
 - Login admin terpisah (#rvnoiseadmin / #aevrixadmin) dihapus. Akun resmi hanya lewat Google, dikelola dari Pengaturan di app.
+
+## v19e
+- Logo dipindah ke root (logo-cat.png, logo-wordmark.png, logo-cat-w.png, logo-wordmark-w.png). Tidak ada folder assets lagi, jadi aman upload satu per satu ke GitHub.

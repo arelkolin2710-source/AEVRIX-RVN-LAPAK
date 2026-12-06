@@ -14,7 +14,7 @@ import {ADMIN_EMAIL} from "./cfg.js";
 const GOPAY='081246405448', OFFICIAL='rvnoise', ADMIN_HASH='#rvnoiseadmin', ADMIN_USER='rvnois';
 const RESERVED=['rvnoise','rvnois','admin','administrator','official','staff'];
 const TOPUPS=[10000,20000,30000,50000,100000]; // 10.000 rupiah = 5.000 noisevn
-const LOGO='<img class="lgc" src="assets/cat-grad.png" alt=""><img class="lgw" src="assets/wordmark-grad.png" alt="AEVRIX">';
+const LOGO='<img class="lgc" src="logo-cat.png" alt=""><img class="lgw" src="logo-wordmark.png" alt="AEVRIX">';
 const S={off:'official-rvnoise',uid:null,me:null,view:'home',tok:0,vu:[],following:new Set(),chats:[],liked:{},saved:{},users:{},fc:{},pc:{},isAdmin:false,tab:'fy'};
 
 /* ---------- ikon (gaya Instagram) ---------- */
@@ -376,7 +376,7 @@ async function sendMsg(ouid,text,img=''){text=text.trim();if(!text&&!img)return;
 
 /* ---------- TOKO ---------- */
 async function viewShop(){const t=S.tok,m=$('#main');
-m.innerHTML=`<div class="rpl"><img src="assets/cat-grad.png" alt=""><div><b>STORE</b><small>Koleksi eksklusif AEVRIX</small></div></div><div class="seg"><button class="${S.stab!='aff'?'on':''}" data-act="stab" data-s="off">${ic('bag')} Store Resmi</button><button class="${S.stab=='aff'?'on':''}" data-act="stab" data-s="aff">${ic('store')} Lapak RVN</button></div><div id="sh">${SK}</div>`;
+m.innerHTML=`<div class="rpl"><img src="logo-cat.png" alt=""><div><b>STORE</b><small>Koleksi eksklusif AEVRIX</small></div></div><div class="seg"><button class="${S.stab!='aff'?'on':''}" data-act="stab" data-s="off">${ic('bag')} Store Resmi</button><button class="${S.stab=='aff'?'on':''}" data-act="stab" data-s="aff">${ic('store')} Lapak RVN</button></div><div id="sh">${SK}</div>`;
 if(S.stab=='aff')return shopAff(t);
 const [it,od,cat]=await Promise.all([getDocs(collection(db,'shopItems')),getDocs(query(collection(db,'orders'),where('uid','==',S.uid),limit(30))),getCat()]);if(t!==S.tok)return;
 const items=it.docs.map(d=>({id:d.id,...d.data()})).filter(i=>i.active!==false);const ods=od.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
