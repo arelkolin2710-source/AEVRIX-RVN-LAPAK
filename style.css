@@ -596,3 +596,31 @@ body.edopen{overflow:hidden}
 @media(min-width:900px){.ed{max-width:520px;margin:0 auto;border-radius:0}}
 .cstb svg,.ptop svg,.hdr3 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cstb svg *{fill:none}
+/* v19c: toolbar komposer, panel, polling, teman dekat */
+.cstb{justify-content:space-between}.cstb button{flex:none}.cstb button.on{background:rgba(43,74,134,.12)}
+.cstb button.grn{color:#22b35a}.cstb button.grn.on{background:#22b35a;color:#fff}
+.cstb svg{width:23px;height:23px}
+.cschip{display:flex;align-items:center;gap:6px;font-size:13px;color:#1f9a4d;background:rgba(34,179,90,.12);border-radius:99px;padding:6px 12px;margin:8px 0;width:max-content;max-width:100%}.cschip:empty{display:none}.cschip svg{width:16px;height:16px;fill:#22b35a;stroke:#22b35a}.cschip .lnk{color:#1f9a4d;font-weight:700;text-decoration:underline;margin-left:4px}
+.cspn{background:rgba(43,74,134,.06);border-radius:16px;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px}.cspn[hidden]{display:none}.cspn input{width:100%}
+.poll{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}.poll>b{font-size:15px}
+.po{position:relative;overflow:hidden;text-align:left;border-radius:14px;padding:11px 14px;background:rgba(43,74,134,.07);display:flex;justify-content:space-between;align-items:center;font-weight:600;color:inherit}
+.po .pb{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(230,168,216,.55),rgba(43,74,134,.28));transition:width .5s}
+.po .pt,.po .pp{position:relative}.po.me{outline:2px solid #986ca0}.po[disabled]{opacity:1}
+.poll .pc{font-size:12px}
+
+/* v20: animasi mulus */
+.card.fin{animation:fin .28s cubic-bezier(.2,.8,.3,1) both}
+@keyframes fin{from{opacity:0;transform:translateY(10px)}}
+.card.gone{opacity:0;transform:scale(.97);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;border-width:0;transition:height .3s cubic-bezier(.4,0,.2,1),opacity .22s,transform .25s,margin .3s,padding .3s}
+.acts .lk.pp svg{animation:lkpp .38s cubic-bezier(.2,1.6,.4,1)}
+@keyframes lkpp{0%{transform:scale(.7)}60%{transform:scale(1.35)}100%{transform:scale(1)}}
+button,.btn,.ib,.chat-item{-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background-color .2s,opacity .2s}
+button:active:not(:disabled),.ib:active{transform:scale(.94)}
+#main{animation:mfade .22s ease both}
+@keyframes mfade{from{opacity:.0}}
+#toast{top:auto;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,24px);opacity:0;pointer-events:none;padding:9px 16px;font-size:13px;border-radius:999px;transition:transform .28s cubic-bezier(.2,.8,.3,1),opacity .22s}
+#toast.on{transform:translate(-50%,0);opacity:1}
+#ask.ov{animation:fade .18s ease both}#ask.out{opacity:0;transition:opacity .18s}
+#ask .askb{animation:up .26s cubic-bezier(.2,.8,.3,1) both;text-align:center}
+.btn.dng{background:#d83a4a;color:#fff}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

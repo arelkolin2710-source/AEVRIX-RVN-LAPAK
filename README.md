@@ -115,3 +115,19 @@ Pusat Bantuan (ikon headphone), foto postingan bebas rasio, Dashboard sidebar + 
 
 ## v19e
 - Logo dipindah ke root (logo-cat.png, logo-wordmark.png, logo-cat-w.png, logo-wordmark-w.png). Tidak ada folder assets lagi, jadi aman upload satu per satu ke GitHub.
+
+## v19g — QR profil, Moots, Polling, Teman dekat, Reels upload
+- Profil: ikon QR (bagikan profil, link `#u=username`), dompet, gear pengaturan.
+- Tab **Moots**: postingan berisi kata kunci moots/f4b/mutual/saling follow/like. Tidak muncul di Untuk Kamu & Mengikuti.
+- Composer: galeri = foto, kamera = foto langsung, video = upload Reels (file/link), 📊 polling (bisa di carousel), 👥 kolaborasi, ⭐ hijau = teman dekat saja.
+- Upload file video butuh Cloudinary gratis: isi `cloud`, `preset`, `maxMB` di `cfg.js`. Tanpa itu, pakai link.
+- Teman dekat bersifat sisi-klien (bukan jaminan keamanan penuh).
+- Rules Firestore berubah (poll/friends/votes): publish ulang `firestore.rules`.
+
+## v20 — mulus & backend
+- Firestore pakai cache lokal permanen (IndexedDB): refresh tidak lagi menampilkan loading, data tampil instan lalu disegarkan diam-diam.
+- Feed digambar ulang cerdas: like/komentar diperbarui di tempat, tidak ada kedip atau muat ulang.
+- Hapus postingan = hapus tuntas (like, komentar, suara polling, tayangan) + hilang seketika. Arsip = langsung hilang dari beranda/profil orang lain.
+- Dialog konfirmasi dalam aplikasi, toast lebih sedikit & kecil.
+- cfg.js: maxMB video = 50. Isi cloud & preset Cloudinary sendiri.
+- Rules berubah (votes & rviews bisa dihapus pemilik postingan): publish ulang firestore.rules.

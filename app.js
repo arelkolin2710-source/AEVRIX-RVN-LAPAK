@@ -1,16 +1,18 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
 import {getAnalytics} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js";
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,sendPasswordResetEmail,sendEmailVerification,signOut} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,query,where,orderBy,limit,onSnapshot,getDocs,getCountFromServer,serverTimestamp,writeBatch,increment,runTransaction} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,getDocFromCache,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,query,where,orderBy,limit,onSnapshot,getDocs,getCountFromServer,serverTimestamp,writeBatch,increment,runTransaction} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 import {install} from './features.js';
 
 const cfg={apiKey:"AIzaSyA2lfoUGkOEy4yjQnV9Gjs9YB7w4RSjL28",authDomain:"rvnoise-community.firebaseapp.com",projectId:"rvnoise-community",storageBucket:"rvnoise-community.firebasestorage.app",messagingSenderId:"523962751874",appId:"1:523962751874:web:33536c31476a14005f0d9b",measurementId:"G-M1VGRKV8QN"};
 const app=initializeApp(cfg);try{getAnalytics(app)}catch{}
-const auth=getAuth(app),db=getFirestore(app);
+const auth=getAuth(app);let db;try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
+/* baca dari cache lokal dulu (instan), lalu segarkan diam-diam dari server */
+const gdc=async r=>{try{const c=await getDocFromCache(r);if(c.exists()){getDoc(r).catch(()=>{});return c}}catch{}return getDoc(r)};
 
 /* ---------- konstanta ---------- */
-import {ADMIN_EMAIL} from "./cfg.js";
+import {ADMIN_EMAIL,CLOUDINARY} from "./cfg.js";
 const GOPAY='081246405448', OFFICIAL='rvnoise', ADMIN_HASH='#rvnoiseadmin', ADMIN_USER='rvnois';
 const RESERVED=['rvnoise','rvnois','admin','administrator','official','staff'];
 const TOPUPS=[10000,20000,30000,50000,100000]; // 10.000 rupiah = 5.000 noisevn
@@ -71,9 +73,10 @@ const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 const nv=n=>'R$ '+Number(n||0).toLocaleString('id-ID');
 const fmt=t=>esc(t).replace(/(^|\s)([#@][\w.]+)/g,'$1<b class="tagx">$2</b>').replace(/\n/g,'<br>');
 const ago=t=>{const m=t?.toMillis?t.toMillis():Date.now();const s=(Date.now()-m)/1e3;if(s<60)return'baru saja';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'j';if(s<604800)return Math.floor(s/86400)+'h';return new Date(m).toLocaleDateString('id-ID')};
-let tt;const toast=m=>{m=String(m??'');if(/aturan keamanan|permission-denied|belum diperbarui|Missing or insufficient/i.test(m)){console.warn('[rules]',m);return}
+let tt,tl='',tlt=0;const QUIET=/^(Beranda disegarkan|Dihapus|Dikembalikan|Pengaturan disimpan|Tema direset|Tema chat disimpan|Warna diterapkan|Warna latar direset|Wallpaper diganti|Stiker ditambahkan|Sematan dilepas|Sudah ada|Menyiapkan unduhan…|Diarsipkan|Dikeluarkan dari arsip|Chat diarsipkan)/;
+const toast=m=>{m=String(m??'');if(QUIET.test(m)){console.debug('[quiet]',m);return}if(m===tl&&Date.now()-tlt<2500)return;tl=m;tlt=Date.now();if(/aturan keamanan|permission-denied|belum diperbarui|Missing or insufficient/i.test(m)){console.warn('[rules]',m);return}
 const au=$('.auth');if(au){let r=$('#aerr');if(!r){r=document.createElement('div');r.id='aerr';r.className='aerr';au.appendChild(r)}r.textContent=m;return}
-const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)};
+const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2200)};
 const errMsg=e=>{const c=e.code||'';const M={'auth/invalid-credential':'Username/Gmail atau sandi salah','auth/wrong-password':'Sandi salah','auth/user-not-found':'Akun tidak ditemukan','auth/email-already-in-use':'Email sudah terdaftar, silakan masuk','auth/weak-password':'Sandi minimal 6 karakter','auth/popup-closed-by-user':'Login Google dibatalkan','auth/invalid-email':'Format email salah','auth/too-many-requests':'Terlalu banyak percobaan, coba lagi nanti','permission-denied':'Ditolak aturan keamanan. Jika ini muncul di fitur baru, firestore.rules terbaru belum dipublikasikan di Firebase Console'};return M[c]||e.message||'Terjadi kesalahan'};
 const loadImg=f=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(f)});
 async function shrinkSq(f,size,q=.78){const i=await loadImg(f),m=Math.min(i.width,i.height),k=Math.min(1,size/m),c=document.createElement('canvas');c.width=c.height=Math.round(m*k);c.getContext('2d').drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)}
@@ -93,7 +96,7 @@ if(/^https?:\/\/.+\.(mp4|webm|mov)(\?.*)?$/i.test(url))return`<video class="vid"
 if(/^https?:\/\/.+\.(mp3|m4a|ogg|wav)(\?.*)?$/i.test(url))return`<audio src="${esc(url)}" controls preload="none"></audio>`;return''}
 
 /* ---------- cache user ---------- */
-async function getUser(uid){if(!uid)return{};if(S.users[uid])return S.users[uid];const s=await getDoc(doc(db,'users',uid));return S.users[uid]=s.exists()?{...s.data(),uid}:{uid,displayName:'Pengguna',username:'hilang'}}
+async function getUser(uid){if(!uid)return{};if(S.users[uid])return S.users[uid];const s=await gdc(doc(db,'users',uid));return S.users[uid]=s.exists()?{...s.data(),uid}:{uid,displayName:'Pengguna',username:'hilang'}}
 async function followers(uid){if(S.fc[uid]!=null)return S.fc[uid];try{const c=await getCountFromServer(query(collection(db,'follows'),where('followee','==',uid)));return S.fc[uid]=c.data().count}catch{return 0}}
 const isBlue=u=>u.verified||u.official||(S.fc[u.uid]>=10000);
 const av=(u,c='')=>u.photoURL?`<img class="av ${c}" src="${esc(u.photoURL)}" alt="">`:`<div class="av ${c}">${esc((u.displayName||u.username||'?')[0].toUpperCase())}</div>`;
@@ -144,20 +147,35 @@ S.vu.push(onSnapshot(query(collection(db,'posts'),orderBy('createdAt','desc'),li
 if(!S.order)S.order=FX.rankFeed(S.raw).map(p=>p.id);else{const have=new Set(S.order),nw=S.raw.filter(p=>!have.has(p.id));nw.filter(p=>p.uid==S.uid).forEach(p=>S.order.unshift(p.id));const o=nw.filter(p=>p.uid!=S.uid).length,b=$('#newb');if(b)b.innerHTML=o?`<button class="newb" data-act="refresh">${I.refresh} ${o} postingan baru · ketuk untuk memuat</button>`:''}
 drawFeed()},e=>$('#feed').innerHTML=`<div class="card pad c">${esc(errMsg(e))}</div>`))}
 async function drawFeed(){const t=S.tok,by=Object.fromEntries((S.raw||[]).map(p=>[p.id,p]));let ps=(S.order||[]).map(id=>by[id]).filter(Boolean);
-if(Date.now()-(S.pinT||0)>60000){S.pinHtml=await FX.pinnedCard();S.pinT=Date.now()}ps=ps.filter(p=>p.id!=S.pinPid||!S.pinHtml);if(S.tab=='fl')ps=ps.filter(p=>S.following.has(p.uid)||p.uid==S.uid);if(S.tab=='mo')ps=ps.filter(p=>p.uid==S.uid||(S.following.has(p.uid)&&S.fers?.has(p.uid)));
+if(Date.now()-(S.pinT||0)>60000){S.pinHtml=await FX.pinnedCard();S.pinT=Date.now()}ps=ps.filter(p=>p.id!=S.pinPid||!S.pinHtml);if(S.tab=='mo')ps=await FX.mootList();else{ps=ps.filter(p=>!FX.isMoot(p));if(S.tab=='fl')ps=ps.filter(p=>S.following.has(p.uid)||p.uid==S.uid)}
 await Promise.all(ps.flatMap(p=>[getUser(p.uid),p.repostOf?getOrig(p.repostOf):0]));if(t!==S.tok)return;
-const f=$('#feed');if(!f)return;f.innerHTML=(S.tab=='fl'||S.tab=='mo'?'':S.pinHtml||'')+(ps.length?ps.map(card).join(''):`<div class="card pad c mut">Belum ada postingan. Ayo posting yang pertama!</div>`);hydrate(f);FX.watchSeen(f)}
+const f=$('#feed');if(!f)return;patchFeed(f,S.tab=='fl'||S.tab=='mo'?'':S.pinHtml||'',ps)}
+/* gambar ulang feed secara cerdas: hanya kartu baru/berubah yang diganti; like & komentar diperbarui di tempat */
+const fsig=p=>{const u=S.users[p.uid]||{},{likeCount,commentCount,boost,...r}=p;let o=p.repostOf&&S.pc[p.repostOf];return JSON.stringify([r,u.displayName,u.photoURL,u.username,u.verified,u.official,u.badges,u.emojiBadge,o&&[o.text,o.images&&o.images.length]])};
+function vanish(n){if(!n||n.classList.contains('gone'))return;n.style.height=n.offsetHeight+'px';n.style.overflow='hidden';requestAnimationFrame(()=>{n.classList.add('gone');n.style.height='0px'});setTimeout(()=>n.remove(),340)}
+function patchFeed(f,pin,ps){let pn=f.querySelector(':scope>#fpin');if(!pn){f.innerHTML='<div id="fpin"></div>';pn=f.firstChild}
+if(pn.dataset.h!==pin){pn.innerHTML=pin;pn.dataset.h=pin;if(pin)hydrate(pn)}
+const cur=new Map();[...f.children].forEach(n=>{if(n.dataset&&n.dataset.pid&&!n.classList.contains('gone'))cur.set(n.dataset.pid,n)});
+let prev=pn,any=0;const keep=new Set();
+for(const p of ps){const sg=fsig(p);let n=cur.get(p.id);
+if(!(n&&n.dataset.sg===sg)){const h=card(p);if(!h){continue}const t=document.createElement('div');t.innerHTML=h;const nn=t.firstElementChild;nn.dataset.sg=sg;hydrate(t);FX.watchSeen(t);if(n){n.replaceWith(nn)}else{nn.classList.add('fin')}n=nn}
+keep.add(p.id);
+if(!S.lkb.has(p.id)){const l=n.querySelector('.lk');if(l){const v=String((p.likeCount||0)+(p.boost||0));const sp=l.querySelector('span');if(sp&&sp.textContent!==v)sp.textContent=v;l.classList.toggle('on',!!S.liked[p.id])}}
+const cs=n.querySelector('[data-act=cmt] span');if(cs&&cs.textContent!==String(p.commentCount||0))cs.textContent=p.commentCount||0;
+if(prev.nextElementSibling!==n)prev.after(n);prev=n;any++}
+cur.forEach((n,id)=>{if(!keep.has(id))vanish(n)});
+let em=f.querySelector(':scope>#fempty');if(!any){const msg=S.tab=='mo'?'Belum ada postingan moots. Tulis “moots”, “f4b”, atau “mutualan” di postinganmu untuk tampil di sini.':'Belum ada postingan. Ayo posting yang pertama!';if(!em){em=document.createElement('div');em.id='fempty';em.className='card pad c mut';f.appendChild(em)}em.textContent=msg}else em?.remove()}
 async function refreshFeed(){S.pinT=0;if(S.view=='home'){try{const s=await getDocs(query(collection(db,'posts'),orderBy('createdAt','desc'),limit(60)));S.raw=s.docs.map(d=>({id:d.id,...d.data()})).filter(p=>p.type!='reel');S.posts=S.raw}catch{}
 S.order=FX.rankFeed(S.raw||[]).map(p=>p.id);const nb=$('#newb');if(nb)nb.innerHTML='';await drawFeed();window.scrollTo({top:0,behavior:'smooth'});toast('Beranda disegarkan')}else if(S.view=='reels')FX.views.reels()}
 async function getOrig(id){if(S.pc[id]!==undefined)return S.pc[id];const s=await getDoc(doc(db,'posts',id));S.pc[id]=s.exists()?{id,...s.data()}:null;if(S.pc[id])await getUser(S.pc[id].uid);return S.pc[id]}
 function postBody(p,mini){const imgs=p.images||[];return`${p.text?`<div class="pt">${FX.safe(p.text)}</div>`:''}${imgs.length?`<div class="car${imgs.length>1?' sq':''}">${imgs.map(s=>`<img src="${esc(s)}" loading="lazy" alt="">`).join('')}</div>${imgs.length>1?`<div class="dots">${imgs.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`:''}${embed(p.video)}`}
-function card(p){const u=S.users[p.uid]||{};let inner=FX.wrapBody(p,postBody(p));
+function card(p){const u=S.users[p.uid]||{};let inner=FX.wrapBody(p,postBody(p))+FX.pollHtml(p);
 if(p.repostOf){const o=S.pc[p.repostOf],ou=o&&S.users[o.uid];inner=(p.text?`<div class="pt">${FX.safe(p.text)}</div>`:'')+`<div class="quote">${o?`<div class="ph" data-act="go" data-v="profile" data-a="${o.uid}">${av(ou,'')}<div>${nameOf(ou)}<div class="un">@${esc(ou.username)}</div></div></div>${postBody(o)}`:'<div class="pad mut">Postingan asli sudah dihapus</div>'}</div>`}
 const lk=S.liked[p.id],own=p.uid==S.uid||S.isAdmin;
-if((S.blk&&S.blk.has(p.uid)&&p.uid!=S.uid)||(p.archived&&!(S.view=='profile'&&p.uid==S.uid)))return'';
+if((p.friends&&p.uid!=S.uid&&!(p.fl||[]).includes(S.uid))||(S.blk&&S.blk.has(p.uid)&&p.uid!=S.uid)||(p.archived&&!(S.view=='profile'&&p.uid==S.uid)))return'';
 return`<article class="card" data-pid="${p.id}" data-music="${esc(p.music||'')}"><div class="ph"><span data-act="go" data-v="profile" data-a="${p.uid}">${av(u)}</span><div class="sp" data-act="go" data-v="profile" data-a="${p.uid}"><div>${nameOf(u)}</div><div class="un">@${esc(u.username)} · ${ago(p.createdAt)}${p.pinned?' · '+ic('pin')+' disematkan':''}${p.archived?' · diarsipkan':''}${p.edited?' · diedit':''}${p.repostOf?' · '+ic('repost')+' posting ulang':''}</div>${mline(p)}</div>${S.isAdmin?`<button class="ib" data-act="pinpost" data-id="${p.id}" aria-label="Sematkan">${I.pin}</button>`:''}<button class="ib" data-act="pmenu" data-id="${p.id}" aria-label="Menu">${I.more}</button></div>${inner}
 <div class="acts"><button class="lk ${lk?'on':''}" data-act="like" data-id="${p.id}">${I.heart}<span>${(p.likeCount||0)+(p.boost||0)}</span></button><button data-act="cmt" data-id="${p.id}">${I.comment}<span>${p.commentCount||0}</span></button><button data-act="repost" data-id="${p.id}">${I.repost}</button><button data-act="share" data-id="${p.id}">${I.send}</button>${FX.dlBtn(p)}${p.uid==S.uid?`<button data-act="promo" data-id="${p.id}" aria-label="Suntik like">${I.rocket}</button>`:''}${p.uid!=S.uid?`<button data-act="gift" data-to="${p.uid}" aria-label="Hadiah">${I.gift}</button>`:''}<span class="sp"></span><button class="sv ${S.saved[p.id]?'on':''}" data-act="save" data-id="${p.id}">${I.save}</button></div></article>`}
-function hydrate(root){musicObserve(root);$$('img:not([loading])',root).forEach(i=>{i.loading='lazy';i.decoding='async'});$$('.car',root).forEach(c=>c.addEventListener('scroll',()=>{const i=Math.round(c.scrollLeft/c.clientWidth);$$('i',c.nextElementSibling).forEach((d,k)=>d.classList.toggle('on',k==i))},{passive:true}));
+function hydrate(root){FX.hydratePolls(root);musicObserve(root);$$('img:not([loading])',root).forEach(i=>{i.loading='lazy';i.decoding='async'});$$('.car',root).forEach(c=>c.addEventListener('scroll',()=>{const i=Math.round(c.scrollLeft/c.clientWidth);$$('i',c.nextElementSibling).forEach((d,k)=>d.classList.toggle('on',k==i))},{passive:true}));
 $$('[data-pid]',root).forEach(async el=>{const id=el.dataset.pid;if(S.liked[id]===undefined){try{S.liked[id]=(await getDoc(doc(db,'posts',id,'likes',S.uid))).exists()}catch{S.liked[id]=false}$('.lk',el)?.classList.toggle('on',S.liked[id])}})}
 
 /* ---------- BUAT POSTINGAN ---------- */
@@ -176,12 +194,13 @@ let mx=1100,q=.75;for(let n=0;n<4;n++){images=await Promise.all(fs.map(f=>car?sh
 if(images.join('').length>=880000)throw Error('Foto terlalu besar, kurangi jumlahnya')}
 if(kind=='tweet'&&!text)throw Error('Tulis sesuatu dulu');
 const cu=[];for(const n of ($('#c_col')?.value||'').split(',').map(x=>x.trim().toLowerCase().replace('@','')).filter(Boolean).slice(0,3)){const us=await getDoc(doc(db,'usernames',n));if(!us.exists())throw Error('Username kolaborator tidak ditemukan: @'+n);if(us.data().uid!=S.uid&&!cu.includes(us.data().uid))cu.push(us.data().uid)}
-const pref=doc(collection(db,'posts'));await setDoc(pref,{uid:S.uid,type:kind=='carousel'?'photo':kind,text,images,music,video:kind=='reel'?video:'',...(cu.length?{collabInv:cu,collab:[]}:{}),...($('#c_exv')?.checked?{excl:true}:{}),repostOf:'',likeCount:0,commentCount:0,createdAt:serverTimestamp()});
+const pref=doc(collection(db,'posts'));await setDoc(pref,{uid:S.uid,type:kind=='carousel'?'photo':kind,text,images,music,video:kind=='reel'?video:'',...(cu.length?{collabInv:cu,collab:[]}:{}),...($('#c_exv')?.checked?{excl:true}:{}),...(S.cs?.poll?{poll:S.cs.poll}:{}),...(S.cs?.friends?{friends:true,fl:[...(S.friends||[])].slice(0,100)}:{}),repostOf:'',likeCount:0,commentCount:0,createdAt:serverTimestamp()});
 cu.forEach(u=>pushNotif(u,'collab','mengundangmu berkolaborasi di postingannya','collab_'+pref.id,{pid:pref.id}));closeSheet();toast('Terposting');if(S.view!='home'&&kind!='reel')go('home')}catch(e){toast(errMsg(e));btn.disabled=false}}
 
 /* ---------- LIKE / KOMENTAR / REPOST ---------- */
-async function toggleLike(el){const id=el.dataset.id,was=!!S.liked[id],sp=$('span',el),n=+sp.textContent;S.liked[id]=!was;el.classList.toggle('on',!was);sp.textContent=Math.max(0,n+(was?-1:1));
-try{const b=writeBatch(db),r=doc(db,'posts',id,'likes',S.uid);was?b.delete(r):b.set(r,{at:serverTimestamp()});b.update(doc(db,'posts',id),{likeCount:increment(was?-1:1)});await b.commit();if(!was){const p=S.posts?.find(x=>x.id==id)||S.pc[id];p&&pushNotif(p.uid,'like','menyukai '+kw(p)+' anda','like_'+id+'_'+S.uid,{pid:id})}}catch(e){S.liked[id]=was;el.classList.toggle('on',was);sp.textContent=n;toast(errMsg(e))}}
+S.lkb=new Set();
+async function toggleLike(el){const id=el.dataset.id;if(S.lkb.has(id))return;S.lkb.add(id);const was=!!S.liked[id],sp=$('span',el),n=+sp.textContent;S.liked[id]=!was;el.classList.toggle('on',!was);if(!was){el.classList.remove('pp');void el.offsetWidth;el.classList.add('pp')}sp.textContent=Math.max(0,n+(was?-1:1));
+try{const b=writeBatch(db),r=doc(db,'posts',id,'likes',S.uid);was?b.delete(r):b.set(r,{at:serverTimestamp()});b.update(doc(db,'posts',id),{likeCount:increment(was?-1:1)});await b.commit();S.lkb.delete(id);if(!was){const p=S.posts?.find(x=>x.id==id)||S.pc[id];p&&pushNotif(p.uid,'like','menyukai '+kw(p)+' anda','like_'+id+'_'+S.uid,{pid:id})}}catch(e){S.lkb.delete(id);S.liked[id]=was;el.classList.toggle('on',was);sp.textContent=n;toast(errMsg(e))}}
 async function openComments(id){const sh=sheet(`<h3>Komentar</h3><div id="cl" style="min-height:120px;margin:10px 0"><div class="sk" style="height:40px"></div></div><div class="row"><input id="cm_in" placeholder="Tambah komentar…" maxlength="500"><button class="btn sm" data-act="sendcmt" data-id="${id}">Kirim</button></div>`);
 S.su=onSnapshot(query(collection(db,'posts',id,'comments'),orderBy('createdAt','asc'),limit(100)),async s=>{const cs=s.docs.map(d=>({id:d.id,...d.data()}));await Promise.all(cs.map(c=>getUser(c.uid)));const l=$('#cl');if(!l)return;
 l.innerHTML=cs.length?cs.map(c=>{const u=S.users[c.uid];return`<div class="row" style="align-items:flex-start;margin-bottom:12px">${av(u)}<div class="sp"><div>${nameOf(u)} <span class="un">${ago(c.createdAt)}</span></div><div>${fmt(c.text)}</div></div>${c.uid==S.uid||S.isAdmin?`<button class="mut" data-act="delcmt" data-p="${id}" data-id="${c.id}">${ic('x')}</button>`:''}</div>`}).join(''):'<p class="mut c">Belum ada komentar</p>'})}
@@ -205,7 +224,7 @@ $('#rl').className='snap';$('#rl').innerHTML=ps.length?ps.map(p=>{const u=S.user
 async function viewProfile(uid){uid=uid||S.uid;const t=S.tok,m=$('#main');const pq=Promise.all([getDocs(query(collection(db,'posts'),where('uid','==',uid),limit(30))),getDocs(query(collection(db,'posts'),where('collab','array-contains',uid),limit(20))).catch(()=>null)]);pq.catch(()=>{});m.innerHTML=`<div class="sk" style="height:150px;border-radius:0"></div><div class="pad">${SK}</div>`;
 if(uid!=S.uid&&Date.now()-((S.uts=S.uts||{})[uid]||0)>30000){delete S.users[uid];S.uts[uid]=Date.now()}const u=await getUser(uid);const [fc,fg,fm]=await Promise.all([followers(uid),getCountFromServer(query(collection(db,'follows'),where('follower','==',uid))).then(c=>c.data().count).catch(()=>0),uid!=S.uid?getDoc(doc(db,'follows',uid+'_'+S.uid)).then(d=>d.exists()).catch(()=>false):false]);if(t!==S.tok)return;
 const own=uid==S.uid,fl=S.following.has(uid);
-m.innerHTML=`<div class="ban" style="${u.bannerURL?`background-image:url('${esc(u.bannerURL)}')`:''}">${own?`<div class="ptop"><button class="ib" data-act="go" data-v="music" aria-label="Musik">${I.music}</button><button class="ib" data-act="go" data-v="support" aria-label="Bantuan">${I.headset||I.gear}</button><button class="ib" data-act="settings" aria-label="Pengaturan">${I.menu}</button></div>`:''}</div><div class="pinfo">${av(u,'xl')}<div class="row" style="margin-top:8px"><div class="sp"><div style="font-size:20px">${nameOf(u)}</div><div class="un">@${esc(u.username)} · ${u.type=='group'?'Grup':u.type=='agency'?'Agensi':'Anggota'} ${fm?'<span class="pill b">Mengikuti kamu</span>':''}${u.relStatus?`<span class="pill">${ic('heart')} ${esc(u.relStatus)}</span>`:''}</div></div></div>
+m.innerHTML=`<div class="ban" style="${u.bannerURL?`background-image:url('${esc(u.bannerURL)}')`:''}"><div class="ptop">${own?`<button class="ib" data-act="go" data-v="bank" aria-label="Dompet">${I.wallet}</button>`:''}<button class="ib" data-act="qr" data-u="${uid}" aria-label="Kode QR">${I.qr}</button>${own?`<button class="ib" data-act="settings" aria-label="Pengaturan">${I.gear}</button>`:''}</div></div><div class="pinfo">${av(u,'xl')}<div class="row" style="margin-top:8px"><div class="sp"><div style="font-size:20px">${nameOf(u)}</div><div class="un">@${esc(u.username)} · ${u.type=='group'?'Grup':u.type=='agency'?'Agensi':'Anggota'} ${fm?'<span class="pill b">Mengikuti kamu</span>':''}${u.relStatus?`<span class="pill">${ic('heart')} ${esc(u.relStatus)}</span>`:''}</div></div></div>
 ${u.bio?`<p style="margin:10px 0">${fmt(u.bio)}</p>`:''}${u.spotify?FX.spBanner(u.spotify):''}${u.link?`<a href="${esc(/^https?:/.test(u.link)?u.link:'https://'+u.link)}" target="_blank" rel="noopener nofollow">${ic('link')} ${esc(u.link.replace(/^https?:\/\//,''))}</a>`:''}
 <div class="stats"><div class="st"><b id="pc">…</b><span>Postingan</span></div><button class="st" data-act="flist" data-id="${uid}" data-k="followers"><b id="fcnt" data-n="${fc}">${kfmt(fc)}</b><span>Pengikut</span></button><button class="st" data-act="flist" data-id="${uid}" data-k="following"><b>${kfmt(fg)}</b><span>Mengikuti</span></button></div>
 <div class="row" style="flex-wrap:wrap">${own?`<button class="btn sm soft" data-act="editprof">Edit profil</button><button class="btn sm soft" data-act="go" data-v="bank">${nv(u.balance)}</button><button class="btn sm soft" data-act="go" data-v="inv">${ic('gift')} Inventaris</button><button class="btn sm soft" data-act="pshareprof" data-id="${uid}">${ic('send')} Bagikan</button>`:`<button class="btn sm ${fl?'soft':''}" data-act="follow" data-id="${uid}">${fl?'Mengikuti':'Ikuti'}</button>${uid==S.off?'':`<button class="btn sm pink" data-act="go" data-v="thread" data-a="${uid}">Pesan</button><button class="btn sm soft" data-act="gift" data-to="${uid}">${ic('gift')} Hadiah</button>`}`}</div>
@@ -423,7 +442,10 @@ if(!confirm(`Kirim ${nv(am)} ke @${o.username}?`)){btn.disabled=false;return}awa
 const cnt=async q=>{try{return(await getCountFromServer(q)).data().count}catch{return 0}};
 const qd=q=>getDocs(q).then(s=>s.docs);
 async function delDocs(ds){for(let i=0;i<ds.length;i+=400){const b=writeBatch(db);ds.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}
-async function delPostFull(id){await delDocs(await qd(collection(db,'posts',id,'likes')));await delDocs(await qd(collection(db,'posts',id,'comments')));await deleteDoc(doc(db,'posts',id))}
+async function delPostFull(id){for(const c of ['likes','comments','votes','rviews']){try{await delDocs(await qd(collection(db,'posts',id,c)))}catch(e){console.warn('hapus '+c,e)}}await deleteDoc(doc(db,'posts',id))}
+/* hilangkan postingan dari semua tampilan seketika (hapus / arsip) */
+function dropPost(id){S.raw=(S.raw||[]).filter(p=>p.id!=id);S.posts=S.raw;if(S.order)S.order=S.order.filter(x=>x!=id);delete S.pc[id];$$('[data-pid="'+id+'"]').forEach(vanish)}
+function ask(msg,ok='Hapus'){return new Promise(r=>{$('#ask')?.remove();const d=document.createElement('div');d.id='ask';d.className='ov';d.style.zIndex=300;d.innerHTML=`<div class="sh askb"><div class="grab"></div><h3>${esc(msg)}</h3><div class="row" style="gap:10px;margin-top:14px"><button class="btn ghost block" data-v="0">Batal</button><button class="btn block dng" data-v="1">${esc(ok)}</button></div></div>`;const end=v=>{d.classList.add('out');setTimeout(()=>d.remove(),200);r(v)};d.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)end(b.dataset.v=='1');else if(e.target===d)end(false)});document.body.appendChild(d)})}
 async function purgeUser(uid){const u=(await getDoc(doc(db,'users',uid))).data()||{};
 const ps=await qd(query(collection(db,'posts'),where('uid','==',uid)));for(const p of ps){await delDocs(await qd(collection(db,'posts',p.id,'likes')));await delDocs(await qd(collection(db,'posts',p.id,'comments')))}await delDocs(ps);
 await delDocs(await qd(query(collection(db,'follows'),where('follower','==',uid))));await delDocs(await qd(query(collection(db,'follows'),where('followee','==',uid))));
@@ -434,10 +456,10 @@ for(const c of ['saved','inventory','assets','notifs'])await delDocs(await qd(co
 const b=writeBatch(db);b.delete(doc(db,'lives',uid));if(u.usernameLower)b.delete(doc(db,'usernames',u.usernameLower));if(u.accNo)b.delete(doc(db,'accounts',u.accNo));b.delete(doc(db,'users',uid));await b.commit()}
 /* Akun resmi = akun admin (Gmail) yang login. Dibuat/diupgrade otomatis, tanpa dashboard web. */
 const OFFUSER='aevrix',OFFPERK={live:true,reels:true,emoji:true};
-async function loadOff(){try{const c=await getDoc(doc(db,'config','official'));if(c.exists()&&c.data().uid)S.off=c.data().uid}catch{}}
+async function loadOff(){try{const c=await gdc(doc(db,'config','official'));if(c.exists()&&c.data().uid)S.off=c.data().uid}catch{}}
 async function adoptOfficial(u){if(!u||u.email!==ADMIN_EMAIL||u.emailVerified!==true)return;
-const meR=doc(db,'users',u.uid),cf=doc(db,'config','official');let cur=null;try{const c=await getDoc(cf);cur=c.exists()?c.data().uid:null}catch{}
-const ms=await getDoc(meR);const m=ms.exists()?ms.data():null;
+const meR=doc(db,'users',u.uid),cf=doc(db,'config','official');let cur=null;try{const c=await gdc(cf);cur=c.exists()?c.data().uid:null}catch{}
+const ms=await gdc(meR);const m=ms.exists()?ms.data():null;
 if(m&&m.official&&cur===u.uid){S.off=u.uid;return}
 const b=writeBatch(db);let un=m?.username||OFFUSER;
 if(!m||m.username!==OFFUSER){const t=await getDoc(doc(db,'usernames',OFFUSER));if(!t.exists()||t.data().uid===u.uid){if(m&&m.username)b.delete(doc(db,'usernames',m.username));b.set(doc(db,'usernames',OFFUSER),{uid:u.uid,email:u.email});un=OFFUSER}}
@@ -505,7 +527,7 @@ async x_bal(e){const u=await getUser(e.dataset.id),v=prompt(`Tambah/kurangi sald
 async x_agency(e){await updateDoc(doc(db,'users',e.dataset.id),{verified:true,agencyStatus:'approved',perks:{live:true,reels:true,emoji:true}});delete S.users[e.dataset.id];refresh()},
 async x_ban(e){const u=await getUser(e.dataset.id);if(!u.banned&&!confirm('Blokir pengguna ini? Dia tidak bisa masuk lagi ke aplikasi.'))return;await updateDoc(doc(db,'users',u.uid),{banned:!u.banned});delete S.users[u.uid];refresh()},
 async x_purge(e){const u=await getUser(e.dataset.id);if(!confirm(`Hapus SEMUA data @${u.username}? Tidak bisa dibatalkan.`))return;toast('Menghapus data...');await purgeUser(u.uid);delete S.users[u.uid];toast('Data pengguna dihapus');refresh()},
-async x_delpost(e){if(!confirm('Hapus postingan ini?'))return;await delPostFull(e.dataset.id);refresh()},
+async x_delpost(e){if(!await ask('Hapus postingan ini?'))return;dropPost(e.dataset.id);try{await delPostFull(e.dataset.id)}catch(x){toast(errMsg(x))}refresh()},
 async x_cprice(e){const v=Math.floor(+$('#cp_'+e.dataset.id).value);if(!(v>0))return toast('Harga tidak valid');await updateDoc(doc(db,'catalog',e.dataset.id),{price:v});S.cat=null;toast('Harga disimpan')},
 async x_seed(){const b=writeBatch(db);b.set(doc(db,'shopItems','blue'),{title:'Centang Biru AEVRIX',desc:'Bisa Live, akses RVNREELS, badge emoji spesial (upload foto, background otomatis dihapus).',price:50000,grant:'blue',active:true,isNew:true});b.set(doc(db,'shopItems','affiliate'),{title:'Daftar Affiliate / Jualan',desc:'Jualan produk digital dan terima noisevn di RVNBANK.',price:2000,grant:'affiliate',active:true,isNew:true});await b.commit();toast('Item awal dibuat');refresh()},
 async x_price(e){await updateDoc(doc(db,'shopItems',e.dataset.id),{price:Math.floor(+$('#pr_'+e.dataset.id).value)});toast('Harga disimpan')},
@@ -542,7 +564,7 @@ const adminMode=()=>false; /* tidak ada lagi login admin terpisah: semua lewat a
 async function handleUser(u){clean();S.order=null;S.raw=null;S.adm=adminMode();if(S.adm)return adminEntry(u);
 try{if(!u){S.uid=null;S.me=null;if(location.hash=='#masuk'){S.guest=false;document.body.classList.remove('li');authScreen();return}FX.guestShell();return}S.uid=u.uid;S.fbUser=u;
 await loadOff();const isAd0=u.email===ADMIN_EMAIL&&u.emailVerified===true;if(isAd0){S.isAdmin=true;try{await adoptOfficial(u)}catch(e){console.warn(e)}}
-let s=await getDoc(doc(db,'users',u.uid));if(!s.exists()){setupScreen(u);return}if(s.data().banned){await signOut(auth);toast('Akun ini diblokir oleh admin');return}
+let s=await gdc(doc(db,'users',u.uid));if(!s.exists()){setupScreen(u);return}if(s.data().banned){await signOut(auth);toast('Akun ini diblokir oleh admin');return}
 S.me={...s.data(),uid:u.uid};S.users[u.uid]=S.me;S.isAdmin=u.email===ADMIN_EMAIL&&u.emailVerified===true;shell();FX.rulesCheck();if(S.me.theme){FX.applyTheme(S.me.theme);try{localStorage.setItem('rvn_theme',S.me.theme)}catch{}}else FX.applyTheme(null);S.isAdmin=u.email===ADMIN_EMAIL&&u.emailVerified===true;
 unsubs.push(onSnapshot(doc(db,'users',u.uid),d=>{if(!d.exists())return;S.me={...d.data(),uid:u.uid};S.users[u.uid]=S.me;const b=$('#bal');if(b)b.textContent=nv(S.me.balance)}));
 unsubs.push(onSnapshot(query(collection(db,'follows'),where('follower','==',u.uid)),q=>{S.following=new Set(q.docs.map(d=>d.data().followee))}));
@@ -550,7 +572,7 @@ unsubs.push(onSnapshot(query(collection(db,'follows'),where('followee','==',u.ui
 let nfirst=true;unsubs.push(onSnapshot(query(collection(db,'users',u.uid,'notifs'),where('read','==',false),limit(30)),q=>{const d=$('#ndot');if(d)d.hidden=q.size==0;if(!nfirst)q.docChanges().forEach(async c=>{if(c.type=='added'){const x=c.doc.data(),o=await getUser(x.from);notify('@'+o.username,x.text||'')}});nfirst=false},()=>{}));
 let first=true;unsubs.push(onSnapshot(query(collection(db,'chats'),where('members','array-contains',u.uid)),q=>{S.chats=q.docs.map(d=>({id:d.id,...d.data()}));
 if(!first)q.docChanges().forEach(async c=>{const x=c.doc.data();if(c.type!='removed'&&x.lastFrom&&x.lastFrom!=u.uid&&x.lastAt&&c.doc.id!=S.cid){const o=await getUser(x.lastFrom);notify('Pesan dari '+(o.displayName||o.username),x.last||'');const d=$('#cdot');if(d)d.hidden=false}});first=false;if(S.view=='chats')FX.views.chats()},()=>{}));
-go('home');if('Notification' in window&&Notification.permission=='default')setTimeout(()=>toast('Tap ikon lonceng di profil untuk aktifkan notifikasi'),4000)}
+go('home')}
 catch(e){toast(errMsg(e));authScreen()}}
 window.addEventListener('hashchange',()=>{if(!S.registering&&(adminMode()||S.adm))handleUser(auth.currentUser)});
 onAuthStateChanged(auth,u=>{if(S.registering)return;handleUser(u)});
@@ -594,7 +616,7 @@ create:()=>createSheet(),ckind:e=>createSheet(e.dataset.k),post:e=>doPost(e.data
 like:toggleLike,cmt:e=>openComments(e.dataset.id),sendcmt:e=>sendComment(e.dataset.id),
 async delcmt(e){try{const b=writeBatch(db);b.delete(doc(db,'posts',e.dataset.p,'comments',e.dataset.id));b.update(doc(db,'posts',e.dataset.p),{commentCount:increment(-1)});await b.commit()}catch(x){toast(errMsg(x))}},
 repost:e=>repost(e.dataset.id),share:e=>sharePost(e.dataset.id),save:toggleSave,
-async delpost(e){if(confirm('Hapus postingan ini?'))try{await deleteDoc(doc(db,'posts',e.dataset.id));toast('Dihapus');if(S.view=='profile')viewProfile(S.arg)}catch(x){toast(errMsg(x))}},
+async delpost(e){if(!await ask('Hapus postingan ini?'))return;const id=e.dataset.id;dropPost(id);try{await delPostFull(id)}catch(x){toast(errMsg(x));if(S.view=='profile')viewProfile(S.arg);else go('home')}},
 livepage:livePage,golive:goLive,endlive:()=>{endLive();closeSheet();toast('Live selesai');go('explore')},
 editprof:editProfile,saveprof:saveProfile,follow:e=>toggleFollow(e.dataset.id,e),flist:e=>followList(e.dataset.id,e.dataset.k),notif:askNotif,
 
@@ -604,9 +626,9 @@ async delprod(e){if(confirm('Hapus produk?'))try{await deleteDoc(doc(db,'product
 topup:topupSheet,topsel:e=>{closeSheet();topupPay(+e.dataset.n)},tf:tfSheet,dotf:doTransfer,
 copy:async e=>{try{await navigator.clipboard.writeText(e.dataset.v);toast('Disalin')}catch{toast(e.dataset.v)}},
 async giftpick(){const n=(prompt('Kirim hadiah ke username:')||'').trim().toLowerCase().replace('@','');if(!n)return;const r=await getDoc(doc(db,'usernames',n));if(!r.exists()||r.data().uid==S.uid)return toast('Penerima tidak valid');giftSheet(r.data().uid)},_:0};
-const CLOUDINARY={cloud:'',preset:''}; // isi untuk upload video reels (lihat README)
+/* CLOUDINARY dibaca dari cfg.js */
 const openStoryList=l=>{S.sv={list:l,i:0};MU.stop();renderStory()};
-const FX=install({sendMoney,S,db,auth,$,$$,esc,fmt,ago,toast,errMsg,shrink,shrinkSq,cutout,sheet,closeSheet,back,ic,I,av,nameOf,getUser,go,SK,BLUE,isBlue,kfmt,nv,pushNotif,card,hydrate,ACT,ADM,mkind,qd,purgeUser,CLOUD:CLOUDINARY,getCat,catIcon,TIER,embed,endLive,openStoryList,renderStory,refreshFeed,authScreen,postBody,inApp,LOGO,installBar});
+const FX=install({dropPost,ask,sendMoney,S,db,auth,$,$$,esc,fmt,ago,toast,errMsg,shrink,shrinkSq,cutout,sheet,closeSheet,back,ic,I,av,nameOf,getUser,go,SK,BLUE,isBlue,kfmt,nv,pushNotif,card,hydrate,ACT,ADM,mkind,qd,purgeUser,CLOUD:CLOUDINARY,getCat,catIcon,TIER,embed,endLive,openStoryList,renderStory,refreshFeed,authScreen,postBody,inApp,LOGO,installBar});
 Object.assign(ACT,FX.ACT);
 const GOK=['go','gologin','install','dl','share','needlogin','guestback','amode','login','register','google','forgot'];
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;if(S.guest&&!GOK.includes(el.dataset.act)){e.preventDefault();return FX.gNeed()}const f=ACT[el.dataset.act]||ADM[el.dataset.act];if(f){e.preventDefault();Promise.resolve(f(el,e)).catch(x=>toast(errMsg(x)))}});

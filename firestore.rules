@@ -283,7 +283,9 @@ service cloud.firestore {
         && request.resource.data.likeCount == 0
         && request.resource.data.commentCount == 0
         && request.resource.data.type in ['photo', 'tweet', 'reel']
-        && request.resource.data.keys().hasOnly(['uid', 'type', 'text', 'images', 'music', 'video', 'repostOf', 'excl', 'collabInv', 'collab', 'likeCount', 'commentCount', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'text', 'images', 'music', 'video', 'repostOf', 'excl', 'collabInv', 'collab', 'likeCount', 'commentCount', 'createdAt', 'poll', 'friends', 'fl'])
+        && request.resource.data.get('fl', []).size() <= 100
+        && (!('poll' in request.resource.data) || (request.resource.data.poll.o.size() >= 2 && request.resource.data.poll.o.size() <= 4))
         && request.resource.data.text.size() <= 500
         && cleanTxt(request.resource.data.text)
         && (isAdmin() || request.resource.data.uid == me());
@@ -316,11 +318,19 @@ service cloud.firestore {
         allow create: if signedIn() && u == me();
         allow delete: if signedIn() && (u == me() || isAdmin() || get(/databases/$(database)/documents/posts/$(pid)).data.uid == me());
       }
+      // Suara polling: satu suara per pengguna, tidak bisa diubah
+      match /votes/{u} {
+        allow read: if signedIn();
+        allow create: if signedIn() && u == me()
+          && request.resource.data.keys().hasOnly(['o', 'at'])
+          && request.resource.data.o is int && request.resource.data.o >= 0 && request.resource.data.o < 4;
+        allow delete: if isAdmin() || get(/databases/$(database)/documents/posts/$(pid)).data.uid == me();
+      }
       // Tayangan reels: satu dokumen per pengguna
       match /rviews/{u} {
         allow read: if signedIn();
         allow create: if signedIn() && u == me();
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || get(/databases/$(database)/documents/posts/$(pid)).data.uid == me();
       }
       // Komentar & balasan (field parent/toUser opsional)
       match /comments/{cid} {
