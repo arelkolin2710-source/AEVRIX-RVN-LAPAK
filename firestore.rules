@@ -73,6 +73,7 @@ service cloud.firestore {
         && request.resource.data.badges == []
         && request.resource.data.emojiBadge == ''
         && !('banned' in request.resource.data)
+        && !('prem' in request.resource.data)
         && request.resource.data.get('spent', 0) == 0
         && request.resource.data.type in ['personal', 'agency', 'group']
         && request.resource.data.agencyStatus in ['', 'pending']
@@ -81,6 +82,8 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (me() == uid && changed().hasOnly(['displayName', 'bio', 'photoURL', 'bannerURL', 'link', 'theme', 'relStatus', 'spotify', 'privacy']))
         || (me() == uid && changed().hasOnly(['emojiBadge']) && resource.data.perks.get('emoji', false) == true)
+        // Tema & emoji animasi: hanya akun Premium aktif (field prem hanya bisa diisi admin)
+        || (me() == uid && changed().hasOnly(['ptp', 'pemo']) && resource.data.get('prem', {}).get('tier', '') in ['plus', 'full'])
         || (me() == uid && changed().hasOnly(['balance', 'lastTx']) && sendOk())
         || (me() == uid && changed().hasOnly(['balance', 'lastTx', 'spent']) && sendOk()
             && getAfter(txPath()).data.to == offUid()
@@ -283,7 +286,8 @@ service cloud.firestore {
         && request.resource.data.likeCount == 0
         && request.resource.data.commentCount == 0
         && request.resource.data.type in ['photo', 'tweet', 'reel']
-        && request.resource.data.keys().hasOnly(['uid', 'type', 'text', 'images', 'music', 'video', 'repostOf', 'excl', 'collabInv', 'collab', 'likeCount', 'commentCount', 'createdAt', 'poll', 'friends', 'fl'])
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'text', 'images', 'music', 'video', 'repostOf', 'excl', 'collabInv', 'collab', 'likeCount', 'commentCount', 'createdAt', 'poll', 'friends', 'fl', 'tags'])
+        && request.resource.data.get('tags', []).size() <= 5
         && request.resource.data.get('fl', []).size() <= 100
         && (!('poll' in request.resource.data) || (request.resource.data.poll.o.size() >= 2 && request.resource.data.poll.o.size() <= 4))
         && request.resource.data.text.size() <= 500
@@ -345,7 +349,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.uid == me()
-        && request.resource.data.keys().hasOnly(['uid', 'image', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'image', 'text', 'createdAt', 'ref'])
         && request.resource.data.text.size() <= 120
         && cleanTxt(request.resource.data.text);
       allow update: if false;
@@ -415,7 +419,13 @@ service cloud.firestore {
 
     match /orders/{id} {
       allow create: if signedIn() && request.resource.data.uid == me() && request.resource.data.status == 'pending'
-        && request.resource.data.type in ['item', 'topup'];
+        && (request.resource.data.type in ['item', 'topup']
+          || (request.resource.data.type == 'premium'
+              && request.resource.data.tier in ['plus', 'full']
+              && request.resource.data.keys().hasOnly(['uid', 'username', 'type', 'tier', 'title', 'amountRp', 'code', 'ref', 'paidAt', 'merchant', 'proof', 'status', 'createdAt'])
+              && request.resource.data.amountRp is int && request.resource.data.amountRp > 0
+              && request.resource.data.ref is string && request.resource.data.ref.size() <= 40
+              && request.resource.data.proof is string && request.resource.data.proof.size() <= 460000));
       allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
       allow update, delete: if isAdmin();
     }
@@ -579,6 +589,32 @@ service cloud.firestore {
       match /callee/{c} {
         allow read, create, delete: if signedIn()
           && (get(/databases/$(database)/documents/calls/$(cid)).data.from == me() || get(/databases/$(database)/documents/calls/$(cid)).data.to == me());
+      }
+    }
+
+
+    // VC grup (mesh WebRTC): sinyal lewat gcalls/{id}/sig
+    match /gcalls/{id} {
+      allow read: if signedIn() && (resource.data.host == me() || me() in resource.data.invited || me() in resource.data.joined);
+      allow create: if signedIn()
+        && request.resource.data.host == me()
+        && request.resource.data.keys().hasOnly(['host', 'type', 'invited', 'joined', 'active', 'createdAt'])
+        && request.resource.data.type in ['video', 'voice']
+        && request.resource.data.invited.size() >= 1 && request.resource.data.invited.size() <= 5;
+      allow update: if signedIn()
+        && (resource.data.host == me() || me() in resource.data.invited || me() in resource.data.joined)
+        && changed().hasOnly(['joined', 'active', 'invited'])
+        && request.resource.data.get('joined', []).size() <= 6
+        && request.resource.data.invited.size() <= 12;
+      allow delete: if signedIn() && (resource.data.host == me() || isAdmin());
+      match /sig/{sid} {
+        allow read: if signedIn() && resource.data.to == me();
+        allow create: if signedIn()
+          && request.resource.data.from == me()
+          && request.resource.data.keys().hasOnly(['from', 'to', 'kind', 'd', 'at'])
+          && request.resource.data.kind in ['offer', 'answer', 'ice']
+          && request.resource.data.d.size() <= 20000;
+        allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
       }
     }
 

@@ -41,11 +41,12 @@ document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+',
 (function(){var d=document.documentElement,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone||(document.referrer||'').indexOf('android-app://')==0;
 d.classList.add(sa?'isapp':'isweb');
 var el=document.getElementById('spl');if(!el)return;var seen=false;try{seen=sessionStorage.getItem('aev_spl')}catch(e){}
+try{seen=seen||localStorage.getItem("aev_spl_once")}catch(e){}
 if(seen||/[?&]nosplash/.test(location.search)){el.remove();return}
-try{sessionStorage.setItem('aev_spl','1')}catch(e){}
+try{sessionStorage.setItem("aev_spl","1");localStorage.setItem("aev_spl_once","1")}catch(e){}
 el.hidden=false;document.body.classList.add('splash');
 var done=function(){if(!el.parentNode)return;el.classList.add('out');document.body.classList.remove('splash');setTimeout(function(){el.remove()},520)};
-setTimeout(done,3900);el.addEventListener('click',done);
+setTimeout(done,2200);el.addEventListener('click',done);
 })();
 </script>
 <script>window.__dip=null;addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__dip=e;});</script>

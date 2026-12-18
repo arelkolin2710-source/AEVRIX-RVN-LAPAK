@@ -131,3 +131,33 @@ Pusat Bantuan (ikon headphone), foto postingan bebas rasio, Dashboard sidebar + 
 - Dialog konfirmasi dalam aplikasi, toast lebih sedikit & kecil.
 - cfg.js: maxMB video = 50. Isi cloud & preset Cloudinary sendiri.
 - Rules berubah (votes & rviews bisa dihapus pemilik postingan): publish ulang firestore.rules.
+
+## v21
+- **Premium** (Plus ±Rp50rb / Full ±Rp100rb, harga bisa diubah admin di Dashboard → Premium). Bayar lewat QRIS dinamis per nominal (dibuat dari QRIS statis di `cfg.js`: Kedai Raveena, NMID ID1026521769970). Setelah bayar, pengguna kirim nomor referensi + jam + foto bukti; admin cek manual (nominal, jam, referensi, penerima "Kedai Raveena") baru setujui. Tidak ada aktivasi otomatis.
+- Tema profil premium (12 tema + emoji animasi), tema chat premium + animasi bubble (Full).
+- Chat ala WhatsApp/Telegram (ringkas), panggilan ala WhatsApp tanpa tombol Bagikan, ikon aksi ala Instagram.
+- Tanpa gradasi di seluruh tampilan (hanya bayangan gelap tipis di atas foto agar teks terbaca).
+- Beranda: pintasan Premium, Service Center, Lagu Artis. Tambah lagu tetap khusus lencana Artis.
+- File baru: `prem.js`. Rules Firestore berubah: orders (type premium), users (prem, ptp, pemo).
+
+## v22
+- Template chat (WhatsApp, Telegram, Instagram, X gratis; 6 template tambahan Premium) di Tema chat.
+- Logo & ikon hitam di latar putih; tampilan lebih datar; splash hanya sekali.
+- Live dipindah dari Jelajah ke Create Studio. Reels punya tab LIVE, Teman, Mengikuti, Untuk Anda.
+
+## v23
+- 24 tema Premium (chat + profil): 3 tema Plus (Pill Gloss, Outline Krem, Barbie Pink), sisanya Full. Template chat gratis: WhatsApp, Telegram, Instagram, X.
+- Live tampil seperti TikTok di Reels (Untuk Anda dan tab LIVE), dua panel kalau ada tamu.
+
+## v24
+- Tema Premium bergaya 3D (tombol bantal, bubble mengilap, cincin avatar, emoji bayangan). Hanya untuk tema Premium.
+- Kartu Live di Reels ala TikTok, ruang Live ala TikTok LIVE.
+- VC grup sampai 6 orang (undang dari yang diikuti). **Rules berubah: koleksi `gcalls`.** File baru `gc.js`.
+
+## v25
+- Live: ruang live fullscreen (overlay body) ala TikTok: pill host + LIVE + Ikuti, penonton, komentar beserta avatar, bar bawah (hati, input, kirim, gift, share).
+- Tema premium: dekor vektor SVG (tanpa emoji), wallpaper pola, tema seluruh aplikasi untuk Full.
+- Template chat iPhone WhatsApp (bubble berekor). Kolom chat menempel di bawah (tidak melayang).
+- Hashtag & mention bisa diklik (halaman tag: Postingan/Reels), repost tag story.
+- UI polos ala IG/X tanpa gradasi (kecuali tema premium).
+- Rules baru: `tags` di posts, `ref` di stories (publish ulang firestore.rules).
